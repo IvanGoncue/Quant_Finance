@@ -1,0 +1,547 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[most]{tcolorbox}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{arrows.meta,calc}
+\usepgfplotslibrary{fillbetween}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+\let\oldcheck\checkmark\renewcommand{\checkmark}{\ensuremath{\oldcheck}}
+\definecolor{navy}{HTML}{0B2545}
+\definecolor{gold}{HTML}{C9A227}
+\definecolor{soft}{HTML}{EEF2F7}
+\hypersetup{colorlinks=true,linkcolor=navy,urlcolor=navy}
+\renewcommand{\contentsname}{Índice}
+\renewcommand{\tablename}{Tabla}
+\renewcommand{\figurename}{Figura}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small MScFE 600 -- Financial Data -- GCA Módulo 2}
+\rhead{\small Iván González Cuesta}
+\cfoot{\thepage}
+\lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{soft},frame=single,rulecolor=\color{navy!40},columns=fullflexible,keepspaces=true,showstringspaces=false,literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1 {Σ}{{$\Sigma$}}1 {⁻¹}{{$^{-1}$}}2 {·}{{$\cdot$}}1}
+\newtcolorbox{clave}{colback=gold!10,colframe=gold!80!black,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt,fonttitle=\bfseries,title=Idea clave}
+\newtcolorbox{ojo}{colback=red!4,colframe=red!60!black,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt,fonttitle=\bfseries,title=Ojo}
+\newtcolorbox{ejemplo}[1][]{colback=navy!4,colframe=navy!70,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt,fonttitle=\bfseries,title={Ejemplo#1}}
+\newtcolorbox{validador}{colback=green!4,colframe=green!40!black,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt,fonttitle=\bfseries,title=Crítica de validador}
+
+\title{\textcolor{navy}{\textbf{Apuntes -- GCA Módulo 2}}\\[4pt]
+\large Cholesky y Monte Carlo, cartera de mínima varianza, VaR y Expected Shortfall\\[2pt]
+\normalsize MScFE 600: Financial Data}
+\author{Iván González Cuesta}
+\date{Diciembre de 2026}
+
+\begin{document}
+\sloppy
+\maketitle
+\thispagestyle{empty}
+\begin{abstract}
+\noindent Apuntes de la teoría que hay detrás del \emph{Graded Code Activity} del Módulo 2 (Lecciones 2 y 3). El GCA encadena tres pasos, que son lo que hace un área de riesgo de mercado: (1) \textbf{simular} rentabilidades correlacionadas de dos acciones con la factorización de Cholesky; (2) \textbf{optimizar}, es decir, encontrar la cartera de mínima varianza; y (3) \textbf{medir el riesgo} con VaR, Expected Shortfall y backtesting. Cada sección explica la intuición, deduce las fórmulas, las ilustra con ejemplos a mano y con los datos del par asignado (\textbf{DUK} y \textbf{MSFT}, Student ID 1061277) y termina con la crítica de validación.
+\end{abstract}
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{Herramientas previas}
+
+\subsection{Varianza, covarianza y correlación}
+Para dos variables aleatorias $X$ e $Y$:
+\begin{gather*}
+\operatorname{Var}(X)=\sigma_X^2=E\big[(X-\mu_X)^2\big],\qquad
+\operatorname{Cov}(X,Y)=\sigma_{XY}=E\big[(X-\mu_X)(Y-\mu_Y)\big],\\
+\rho_{XY}=\frac{\sigma_{XY}}{\sigma_X\,\sigma_Y}\in[-1,1].
+\end{gather*}
+La covarianza depende de las unidades; la correlación no. Si $X$ e $Y$ tienen varianza 1, \textbf{correlación y covarianza coinciden}. Por eso la matriz de correlaciones es la matriz de covarianzas de unas variables estandarizadas, y tiene unos en la diagonal.
+
+\textbf{Reglas de cálculo que se usan constantemente} (con $a,b$ constantes):
+\begin{align*}
+\operatorname{Var}(aX+bY)&=a^2\operatorname{Var}(X)+b^2\operatorname{Var}(Y)+2ab\operatorname{Cov}(X,Y),\\
+\operatorname{Cov}(X,\;aX+bY)&=a\operatorname{Var}(X)+b\operatorname{Cov}(X,Y).
+\end{align*}
+Si $X$ e $Y$ son independientes, $\operatorname{Cov}(X,Y)=0$.
+
+\subsection{Matriz de covarianzas y varianza de una cartera}
+Con $n$ activos, la matriz de covarianzas $\Sigma$ ($n\times n$) tiene las varianzas en la diagonal y las covarianzas fuera:
+\[
+\Sigma=\begin{pmatrix}\sigma_1^2 & \sigma_{12}\\ \sigma_{12} & \sigma_2^2\end{pmatrix}\quad(\text{caso } n=2).
+\]
+Una cartera con pesos $w=(w_1,\dots,w_n)^T$ tiene rentabilidad $R_p=w^TR$ y varianza
+\[
+\boxed{\sigma_p^2=w^T\Sigma\,w}
+\qquad\overset{n=2}{=}\qquad w_1^2\sigma_1^2+w_2^2\sigma_2^2+2w_1w_2\sigma_{12}.
+\]
+En Python es \texttt{w @ cov @ w}. Es la fórmula más importante de todo el GCA.
+
+\begin{ejemplo}[{: varianza de una cartera 50/50}]
+$\sigma_1=20\%$, $\sigma_2=30\%$, $\sigma_{12}=0{,}01$ y $w=(0{,}5;\,0{,}5)$:
+\[
+\sigma_p^2=0{,}25(0{,}04)+0{,}25(0{,}09)+2(0{,}25)(0{,}01)=0{,}01+0{,}0225+0{,}005=0{,}0375,\qquad \sigma_p=19{,}4\%.
+\]
+La cartera es \textbf{menos volátil que la media} de las dos volatilidades (25\%): eso es la diversificación.
+\end{ejemplo}
+
+\subsection{La semilla aleatoria}
+Un ordenador genera números \emph{pseudoaleatorios}: una secuencia fija que parece aleatoria. La semilla (\texttt{np.random.seed}) decide desde dónde empieza esa secuencia. Con la misma semilla salen siempre los mismos números, y por eso el Student ID es la semilla: el corrector reproduce tus cálculos. Cada número generado ``gasta'' uno de la secuencia, así que hay que \textbf{volver a sembrar justo antes de cada simulación}.
+
+%=====================================================================
+\section{Parte 1: simular rentabilidades correlacionadas}
+
+\subsection{El problema}
+Queremos generar miles de escenarios ficticios (\textbf{Monte Carlo}) de rentabilidades de DUK y MSFT que se comporten como los reales. En particular, que tengan la misma \textbf{correlación}: con los datos del GCA, $\rho=0{,}3379$.
+
+\texttt{np.random.standard\_normal} genera normales \textbf{independientes} ($\rho=0$). Necesitamos una forma de ``atarlas''.
+
+\subsection{La receta con dos activos}
+Se toman dos normales estándar independientes $Z_1,Z_2\sim N(0,1)$ y se construye
+\[
+\boxed{X_1=Z_1,\qquad X_2=\rho\,Z_1+\sqrt{1-\rho^2}\;Z_2.}
+\]
+\textbf{Interpretación:} $X_2$ es ``un trozo $\rho$ de $X_1$'' más ``un trozo de ruido propio''. Si $\rho=1$, $X_2=X_1$ (idénticas); si $\rho=0$, $X_2=Z_2$ (independientes).
+
+\textbf{Comprobación con las reglas de cálculo:}
+\begin{align*}
+\operatorname{Var}(X_2)&=\rho^2\cdot 1+(1-\rho^2)\cdot 1+0=1,\\
+\operatorname{Cov}(X_1,X_2)&=\operatorname{Cov}\big(Z_1,\;\rho Z_1+\sqrt{1-\rho^2}Z_2\big)=\rho\cdot\underbrace{\operatorname{Var}(Z_1)}_{1}+\sqrt{1-\rho^2}\cdot\underbrace{\operatorname{Cov}(Z_1,Z_2)}_{0}=\rho,\\
+\operatorname{Corr}(X_1,X_2)&=\frac{\rho}{1\cdot 1}=\rho.\ \checkmark
+\end{align*}
+
+\subsection{¿Por qué el coeficiente del ruido es $\sqrt{1-\rho^2}$?}
+La parte compartida (la covarianza) vale $\rho$ pongamos el número que pongamos delante de $Z_2$. Lo que cambia es la volatilidad de $X_2$, que está en el denominador de la correlación. Con un coeficiente genérico $c$:
+\[
+\operatorname{Corr}(X_1,X_2)=\frac{\rho}{\sqrt{\rho^2+c^2}}.
+\]
+\begin{itemize}[leftmargin=*]
+\item Si $c=0{,}5$ y $\rho=0{,}34$: $\;0{,}34/\sqrt{0{,}1156+0{,}25}=0{,}34/0{,}605=0{,}56$. Demasiado alta: poco ruido, así que $X_2$ se parece demasiado a $X_1$.
+\item Si $c=2$: $\;0{,}34/2{,}03=0{,}17$. Demasiado baja: el ruido diluye el parentesco.
+\item Solo si $c=\sqrt{1-\rho^2}=0{,}94$ queda $\sqrt{\rho^2+c^2}=1$ y la correlación sale exactamente $\rho$.
+\end{itemize}
+Es un ``Pitágoras'': los dos trozos al cuadrado deben sumar 1.
+
+\begin{ejemplo}[{: tres días simulados con $\rho=0{,}34$}]
+\centering
+\begin{tabular}{ccccc}
+\toprule
+Día & $Z_1$ & $Z_2$ & $X_1=Z_1$ & $X_2=0{,}34Z_1+0{,}94Z_2$\\
+\midrule
+1 & $+2{,}0$ & $0{,}0$ & $+2{,}0$ & $+0{,}68$\\
+2 & $-1{,}0$ & $+1{,}0$ & $-1{,}0$ & $+0{,}60$\\
+3 & $+1{,}0$ & $-1{,}0$ & $+1{,}0$ & $-0{,}60$\\
+\bottomrule
+\end{tabular}
+
+\raggedright
+El día 1, $X_2$ ``se contagia'' de $X_1$; los días 2 y 3 domina su ruido propio. Con miles de días, la correlación muestral tiende a 0,34.
+\end{ejemplo}
+
+\subsection{Forma matricial: aquí entra Cholesky}
+Los coeficientes de la receta forman una matriz triangular inferior:
+\[
+\begin{pmatrix}X_1\\X_2\end{pmatrix}=\underbrace{\begin{pmatrix}1&0\\ \rho&\sqrt{1-\rho^2}\end{pmatrix}}_{L}\begin{pmatrix}Z_1\\Z_2\end{pmatrix},\qquad X=LZ.
+\]
+Cada fila de $L$ es la receta de un activo. En general, si $Z$ tiene covarianza $I$ (independientes y de varianza 1),
+\[
+\operatorname{Cov}(LZ)=L\,\operatorname{Cov}(Z)\,L^T=L\,I\,L^T=LL^T.
+\]
+Para que $X$ tenga la matriz de correlaciones (o covarianzas) $A$ basta con encontrar una $L$ tal que $\boxed{A=LL^T}$. Eso es la \textbf{factorización de Cholesky}.
+
+\begin{clave}
+Toda matriz simétrica y definida positiva $A$ se puede escribir de forma única como $A=LL^T$, con $L$ triangular inferior y diagonal positiva. $L$ es la ``raíz cuadrada'' de $A$, y $X=LZ$ convierte ruido independiente en ruido con la estructura de dependencia de $A$. Es la base de cualquier simulación Monte Carlo con varios activos.
+\end{clave}
+
+\subsection{De dónde salen las fórmulas del algoritmo}
+\textbf{Paso 1.} Cada casilla de $LL^T$ es (fila $i$ de $L$)$\cdot$(columna $j$ de $L^T$) $=$ (fila $i$ de $L$)$\cdot$(fila $j$ de $L$):
+\[
+A_{ij}=\sum_k L_{ik}L_{jk}.
+\]
+\textbf{Paso 2.} Como $L$ es triangular inferior, la fila $j$ es cero a partir de la columna $j+1$. Para $j\le i$:
+\[
+A_{ij}=\underbrace{\sum_{k<j}L_{ik}L_{jk}}_{\text{columnas ya calculadas}=:s}\;+\;L_{ij}L_{jj}.
+\]
+\textbf{Paso 3.} Si se rellena $L$ fila a fila y de izquierda a derecha, $s$ ya es conocido y \textbf{la única incógnita es $L_{ij}$}. Despejando:
+\[
+\boxed{L_{ii}=\sqrt{A_{ii}-\sum_{k<i}L_{ik}^2}}\qquad\qquad
+\boxed{L_{ij}=\frac{1}{L_{jj}}\Big(A_{ij}-\sum_{k<j}L_{ik}L_{jk}\Big),\quad j<i}
+\]
+En la diagonal la incógnita aparece al cuadrado ($L_{ii}\cdot L_{ii}$), y por eso se hace la raíz; fuera de ella aparece multiplicada por una diagonal ya conocida, y por eso se divide. Es el \textbf{algoritmo de Cholesky--Banachiewicz}.
+
+\subsubsection*{Caso $3\times3$ escrito entero}
+\[
+\begin{pmatrix} a&0&0\\ b&c&0\\ d&e&f\end{pmatrix}
+\begin{pmatrix} a&b&d\\ 0&c&e\\ 0&0&f\end{pmatrix}
+=\begin{pmatrix} a^2 & ab & ad\\ ab & b^2+c^2 & bd+ce\\ ad & bd+ce & d^2+e^2+f^2\end{pmatrix}.
+\]
+Igualando a $A$ y despejando en orden, con una incógnita nueva por ecuación:
+\[
+a=\sqrt{A_{00}},\quad b=\tfrac{A_{10}}{a},\quad c=\sqrt{A_{11}-b^2},\quad d=\tfrac{A_{20}}{a},\quad e=\tfrac{A_{21}-bd}{c},\quad f=\sqrt{A_{22}-d^2-e^2}.
+\]
+Con dos activos y $A$ de correlaciones ($A_{00}=A_{11}=1$, $A_{10}=\rho$): $a=1$, $b=\rho$ y $c=\sqrt{1-\rho^2}$, que es la receta de la sección 2.2.
+
+\subsection{Ejemplo completo $5\times 5$}
+\[
+A=\begin{pmatrix}
+4&2&2&0&2\\ 2&5&3&2&1\\ 2&3&6&3&3\\ 0&2&3&6&3\\ 2&1&3&3&7
+\end{pmatrix}
+\]
+Orden de relleno: fila 0: \textcircled{\scriptsize 1}; fila 1: \textcircled{\scriptsize 2} \textcircled{\scriptsize 3}; fila 2: \textcircled{\scriptsize 4} \textcircled{\scriptsize 5} \textcircled{\scriptsize 6}; fila 3: \textcircled{\scriptsize 7} \textcircled{\scriptsize 8} \textcircled{\scriptsize 9} \textcircled{\scriptsize 10}; fila 4: \textcircled{\scriptsize 11} \textcircled{\scriptsize 12} \textcircled{\scriptsize 13} \textcircled{\scriptsize 14} \textcircled{\scriptsize 15}.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{lll}
+\toprule
+Casilla & Cálculo & Valor\\
+\midrule
+$L_{00}$ & $\sqrt{4}$ & 2\\
+$L_{10}$ & $2/2$ & 1\\
+$L_{11}$ & $\sqrt{5-1^2}$ & 2\\
+$L_{20}$ & $2/2$ & 1\\
+$L_{21}$ & $(3-L_{20}L_{10})/L_{11}=(3-1)/2$ & 1\\
+$L_{22}$ & $\sqrt{6-1^2-1^2}$ & 2\\
+$L_{30}$ & $0/2$ & 0\\
+$L_{31}$ & $(2-L_{30}L_{10})/L_{11}=(2-0)/2$ & 1\\
+$L_{32}$ & $(3-L_{30}L_{20}-L_{31}L_{21})/L_{22}=(3-0-1)/2$ & 1\\
+$L_{33}$ & $\sqrt{6-0^2-1^2-1^2}$ & 2\\
+$L_{40}$ & $2/2$ & 1\\
+$L_{41}$ & $(1-L_{40}L_{10})/L_{11}=(1-1)/2$ & 0\\
+$L_{42}$ & $(3-L_{40}L_{20}-L_{41}L_{21})/L_{22}=(3-1-0)/2$ & 1\\
+$L_{43}$ & $(3-L_{40}L_{30}-L_{41}L_{31}-L_{42}L_{32})/L_{33}=(3-0-0-1)/2$ & 1\\
+$L_{44}$ & $\sqrt{7-1^2-0^2-1^2-1^2}$ & 2\\
+\bottomrule
+\end{tabular}
+\end{center}
+\[
+L=\begin{pmatrix}
+2&0&0&0&0\\ 1&2&0&0&0\\ 1&1&2&0&0\\ 0&1&1&2&0\\ 1&0&1&1&2
+\end{pmatrix}
+\qquad\text{Comprobación: }A_{43}=(1,0,1,1,2)\cdot(0,1,1,2,0)=3\ \checkmark
+\]
+
+\textbf{Lectura en ``dados''}: con cinco dados independientes $Z_0,\dots,Z_4$, el activo $k$ usa los dados $0,\dots,k$. Por ejemplo, el activo 4 $=Z_0+Z_2+Z_3+2Z_4$. Cada activo nuevo reutiliza los dados de los anteriores en la proporción justa para reproducir sus covarianzas con ellos, y añade uno propio (la diagonal). Por eso $L$ es triangular.
+
+\subsection{El código (P1-Q0)}
+\begin{lstlisting}[language=Python]
+def generate_correlated_samples_manual_cholesky(n_samples, stock_returns):
+    correlation_matrix = stock_returns.corr()
+    n = correlation_matrix.shape[0]
+    L = np.zeros((n, n))
+    A = correlation_matrix.values               # array: acceso A[i, j]
+
+    for i in range(n):                          # fila
+        for j in range(i + 1):                  # columna, hasta la diagonal
+            s = sum(L[i, k] * L[j, k] for k in range(j))   # lo ya calculado
+            if i == j:
+                L[i, j] = np.sqrt(A[i, i] - s)          # diagonal
+            else:
+                L[i, j] = (A[i, j] - s) / L[j, j]       # debajo de la diagonal
+
+    Z = np.random.standard_normal((n, n_samples))   # forma (activos, muestras)
+    X = L @ Z
+    return pd.DataFrame(X.T, columns=stock_returns.columns)
+\end{lstlisting}
+Con DUK/MSFT: $L=\begin{pmatrix}1&0\\0{,}3379&0{,}9412\end{pmatrix}$, idéntica a \texttt{np.linalg.cholesky}.
+
+\begin{ojo}
+\begin{itemize}[leftmargin=*,nosep]
+\item \texttt{range(i + 1)}: sin el $+1$ nunca se calcula la diagonal.
+\item $Z$ debe tener forma \texttt{(n, n\_samples)}. Si se genera al revés y se traspone, cada número aleatorio cae en otra posición y el resultado cambia.
+\item Las series simuladas tienen \textbf{media 0 y varianza 1}: solo copian la correlación, no las volatilidades reales.
+\end{itemize}
+\end{ojo}
+
+\subsection{Error de Monte Carlo (P1-Q1 a P1-Q3)}
+Con $n$ simulaciones finitas, la correlación muestral no es exactamente la objetivo. El error típico de un estimador Monte Carlo decrece como
+\[
+\text{error}\;\propto\;\frac{1}{\sqrt n}:
+\]
+para dividir el error entre 2 hacen falta \textbf{4 veces} más simulaciones. Es el dilema precisión--coste. Para la correlación, el error típico aproximado es $(1-\rho^2)/\sqrt n$; con $\rho=0{,}34$ y $n=1000$ sale $\approx0{,}028$.
+
+\begin{center}
+\begin{tabular}{rcc}
+\toprule
+$n$ & $|\rho_{\text{hist}}-\rho_{\text{sim}}|$ (tu semilla) & $<0{,}01$\\
+\midrule
+100 & 0,060793 & \\
+1\,000 & 0,015685 & \\
+3\,000 & 0,011925 & \\
+5\,000 & 0,003594 & \checkmark\\
+\bottomrule
+\end{tabular}
+\end{center}
+Correlación histórica 0,3379; simulada con $n=1000$: 0,3222 (P1-Q1); error con $n=3000$: 0,011925 (P1-Q2); primer $n$ con error $<0{,}01$: \textbf{5000} (P1-Q3). Con una semilla concreta el error no tiene por qué bajar siempre, pero en tu caso baja de forma monótona.
+
+%=====================================================================
+\section{Parte 2: la cartera de mínima varianza}
+
+\subsection{Por qué diversificar reduce el riesgo}
+Con dos activos, $\sigma_p^2=w_1^2\sigma_1^2+w_2^2\sigma_2^2+2w_1w_2\rho\,\sigma_1\sigma_2$. Si $\rho=1$, $\sigma_p=w_1\sigma_1+w_2\sigma_2$ (media ponderada: no hay diversificación). Si $\rho<1$, el término cruzado es menor y $\sigma_p$ queda \textbf{por debajo} de la media ponderada: las subidas de uno compensan en parte las bajadas del otro.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=12cm,height=6.2cm,xlabel={Peso en DUK, $w_1$},ylabel={$\sigma_p$ diaria (\%)},
+  xmin=0,xmax=1,ymin=1.1,ymax=1.85,grid=major,grid style={gray!20},legend style={font=\footnotesize,at={(0.5,-0.28)},anchor=north,legend columns=2}]
+\addplot[navy,very thick,domain=0:1,samples=120]{sqrt(x^2*1.6049+(1-x)^2*3.1160+2*x*(1-x)*0.7557)};
+\addlegendentry{$\sigma_p(w_1)$ con datos reales ($\rho=0{,}34$)}
+\addplot[gray,dashed,domain=0:1]{x*1.2669+(1-x)*1.7652};
+\addlegendentry{Sin diversificación ($\rho=1$)}
+\addplot[only marks,mark=*,mark size=3pt,red] coordinates {(0.7354,1.1748)};
+\addlegendentry{Mínima varianza: $w_1=73{,}5\%$}
+\addplot[only marks,mark=square*,mark size=2.5pt,orange] coordinates {(0.5,1.2482)};
+\addlegendentry{50/50}
+\end{axis}
+\end{tikzpicture}
+\caption{Volatilidad de la cartera DUK/MSFT según el peso en DUK (datos históricos del GCA). El mínimo queda por debajo de la volatilidad de DUK sola (1,27\%).}
+\end{figure}
+
+\subsection{Deducción de la fórmula}
+Se busca minimizar la varianza sujeta a que los pesos sumen 1:
+\[
+\min_w\; w^T\Sigma w\quad\text{s.a.}\quad \mathbf 1^Tw=1.
+\]
+El lagrangiano es $\mathcal L=w^T\Sigma w-\lambda(\mathbf 1^Tw-1)$, y la condición de primer orden:
+\[
+\frac{\partial\mathcal L}{\partial w}=2\Sigma w-\lambda\mathbf 1=0\;\Rightarrow\; w=\frac{\lambda}{2}\,\Sigma^{-1}\mathbf 1.
+\]
+Imponiendo $\mathbf 1^Tw=1$: $\frac{\lambda}{2}\,\mathbf 1^T\Sigma^{-1}\mathbf 1=1$, así que
+\[
+\boxed{w^{*}=\frac{\Sigma^{-1}\mathbf 1}{\mathbf 1^T\Sigma^{-1}\mathbf 1}}
+\]
+El numerador es un \textbf{vector} (un número por activo) y el denominador un \textbf{escalar} (la suma de ese vector), que normaliza los pesos para que sumen 1.
+
+\textbf{Versión para dos activos} (equivalente; se obtiene derivando $\sigma_p^2$ respecto a $w_1$ con $w_2=1-w_1$):
+\[
+w_1^{*}=\frac{\sigma_2^2-\sigma_{12}}{\sigma_1^2+\sigma_2^2-2\sigma_{12}},\qquad w_2^{*}=1-w_1^{*}.
+\]
+Si $\sigma_1<\sigma_2$, $w_1^{*}>0{,}5$: \textbf{más peso en el activo menos volátil}. Se permiten pesos negativos (posiciones cortas).
+
+\begin{ejemplo}[{: DUK/MSFT con datos reales}]
+$\sigma_{DUK}=1{,}267\%$, $\sigma_{MSFT}=1{,}765\%$, $\rho=0{,}338$. En \%$^2$: $\sigma_1^2=1{,}605$, $\sigma_2^2=3{,}116$, $\sigma_{12}=0{,}756$.
+\[
+w_{DUK}^{*}=\frac{3{,}116-0{,}756}{1{,}605+3{,}116-2(0{,}756)}=\frac{2{,}360}{3{,}209}=0{,}735.
+\]
+La cartera óptima tiene un 73,5\% en DUK y un 26,5\% en MSFT, con $\sigma_p=1{,}175\%$: menos que DUK sola (1,267\%) y un 5,9\% menos que el 50/50 (1,248\%).
+\end{ejemplo}
+
+\subsection{El código (P2-Q0)}
+\begin{lstlisting}[language=Python]
+def calculate_minimum_variance_weights(simulated_returns):
+    cov_matrix = simulated_returns.cov().values
+    ones = np.ones(cov_matrix.shape[0])
+    inv_cov = np.linalg.inv(cov_matrix)
+    weights = (inv_cov @ ones) / (ones @ inv_cov @ ones)
+    return pd.Series(weights, index=simulated_returns.columns)
+\end{lstlisting}
+
+\subsection{Reducción de riesgo frente al 50/50 (P2-Q1)}
+\[
+\text{Reducción}=\frac{\sigma_{50/50}-\sigma_{\text{ópt}}}{\sigma_{50/50}}\times100.
+\]
+Se calcula con \textbf{desviaciones típicas}, no con varianzas: como $\sigma^2$ es un cuadrado, con varianzas el porcentaje sale aproximadamente el doble. En el GCA, con datos simulados, sale \textbf{0,144\%}. Con datos reales serían 5,9\%; la sección~\ref{sec:critica} explica la diferencia.
+
+\subsection{Número efectivo de activos (P2-Q2)}
+\[
+ENB=\frac{1}{\sum_i w_i^2}.
+\]
+Es la inversa del \textbf{índice de Herfindahl} de concentración. Con 50/50 vale $1/(0{,}25+0{,}25)=2$; con todo en un activo, 1. Con los pesos reales (73,5/26,5) vale 1,64, ``una acción y media''. En el GCA, simulado: \textbf{1,9888}.
+
+\subsection{Contribución marginal al riesgo (P2-Q3)}
+¿Cuánto cambia $\sigma_p$ si se aumenta un poco el peso del activo $i$? Derivando $\sigma_p=\sqrt{w^T\Sigma w}$:
+\[
+MCR_i=\frac{\partial\sigma_p}{\partial w_i}=\frac{1}{2\sigma_p}\cdot 2(\Sigma w)_i=\boxed{\frac{(\Sigma w)_i}{\sigma_p}}.
+\]
+\textbf{Propiedad en el óptimo:} de la condición de primer orden, $\Sigma w^{*}=\frac{\lambda}{2}\mathbf 1$, así que todas las componentes de $\Sigma w^{*}$ son iguales y \textbf{todas las $MCR_i$ coinciden}. Además, como $\sum_i w_i(\Sigma w)_i=w^T\Sigma w=\sigma_p^2$ y $\sum w_i=1$, cada $MCR_i=\sigma_p$.
+
+\textbf{Intuición:} si un activo aportara más riesgo marginal que otro, se pasaría peso del primero al segundo y el riesgo bajaría, así que no estaríamos en el mínimo. Es la base del \emph{risk budgeting}. En el GCA, $MCR_{DUK}=MCR_{MSFT}=\sigma_p=\mathbf{0{,}814001}$; con datos reales, ambas valen 1,175\%. Sirve como comprobación de que los pesos están bien.
+
+%=====================================================================
+\section{Parte 3: VaR, Expected Shortfall y backtesting}
+
+\subsection{Value at Risk}
+\textbf{Definición:} el VaR al nivel de confianza $\alpha$ es la pérdida que no se supera con probabilidad $\alpha$:
+\[
+P\big(R_p\le-\mathrm{VaR}_\alpha\big)=1-\alpha\qquad\Longleftrightarrow\qquad \boxed{\mathrm{VaR}_\alpha=-Q_{1-\alpha}(R_p)}
+\]
+donde $Q_{1-\alpha}$ es el cuantil (percentil) $1-\alpha$. El VaR al 95\% es el \textbf{percentil 5} con el signo cambiado; el VaR al 99\%, el percentil 1. Se cambia el signo para expresar la pérdida en positivo.
+
+\textbf{Tres formas de calcularlo:}
+\begin{enumerate}[leftmargin=*,nosep]
+\item \textbf{Histórico:} percentil de las rentabilidades pasadas.
+\item \textbf{Paramétrico (normal):} $\mathrm{VaR}_\alpha=-(\mu-z_\alpha\sigma)\approx z_\alpha\sigma$, con $z_{0{,}95}=1{,}645$ y $z_{0{,}99}=2{,}326$.
+\item \textbf{Monte Carlo:} percentil de las rentabilidades simuladas. Es lo que hace el GCA.
+\end{enumerate}
+
+\begin{ejemplo}[{: VaR histórico a mano}]
+\raggedright
+Con 100 días de rentabilidades ordenadas de peor a mejor: $-6\%,\,-4\%,\,-3\%,\,-2{,}5\%,\,-2{,}1\%,\,-1{,}9\%,\dots$ El percentil 5 está en torno al quinto peor día, así que $\mathrm{VaR}_{95}\approx2{,}1\%$: solo un 5\% de los días se pierde más.
+\end{ejemplo}
+
+\begin{ojo}
+El VaR dice \textbf{dónde empieza} la zona mala, pero no \textbf{cuánto de mala} es. Dos carteras con el mismo VaR pueden tener colas muy distintas. Además, el VaR no es \emph{subaditivo}: el VaR de una cartera puede ser mayor que la suma de los VaR de sus partes, lo que penaliza la diversificación. Por eso no es una medida de riesgo \emph{coherente}.
+\end{ojo}
+
+\subsection{Expected Shortfall (CVaR)}
+\textbf{Definición:} la pérdida media \emph{condicionada} a superar el VaR:
+\[
+\boxed{\mathrm{ES}_\alpha=-E\big[R_p\;\big|\;R_p\le-\mathrm{VaR}_\alpha\big]}
+\qquad\text{empíricamente: }\ \mathrm{ES}_\alpha=-\operatorname{media}\{r_t:\ r_t\le-\mathrm{VaR}_\alpha\}.
+\]
+Es la media de la cola, así que $\mathrm{ES}_\alpha\ge\mathrm{VaR}_\alpha$ siempre. Siguiendo el ejemplo anterior: $\mathrm{ES}_{95}=(6+4+3+2{,}5+2{,}1)/5=3{,}52\%$.
+
+\textbf{Para la normal} hay fórmula cerrada (con $\mu=0$):
+\[
+\mathrm{VaR}_\alpha=z_\alpha\,\sigma,\qquad \mathrm{ES}_\alpha=\frac{\varphi(z_\alpha)}{1-\alpha}\,\sigma,
+\]
+donde $\varphi$ es la densidad normal estándar. Por ejemplo, al 99\%: $\varphi(2{,}326)/0{,}01=2{,}665$.
+
+\begin{clave}
+El ES es \textbf{coherente} (subaditivo) y mira \textbf{dentro} de la cola. Desde \textbf{FRTB} (Basilea III), el capital por riesgo de mercado en modelos internos se calcula con \textbf{ES al 97,5\%} en lugar de VaR al 99\%. El ES normal al 97,5\% ($2{,}338\sigma$) es casi igual que el VaR normal al 99\% ($2{,}326\sigma$), pero con colas gruesas el ES es mucho mayor.
+\end{clave}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=12cm,height=5.5cm,xmin=-5,xmax=4,ymin=0,ymax=0.44,axis x line=bottom,axis y line=none,clip=false,
+  xlabel={Rentabilidad estandarizada},ytick=\empty,xtick={-5,-4,-3,-2,-1,0,1,2,3,4},
+  every tick label/.append style={font=\footnotesize}]
+\addplot[name path=f,navy,thick,domain=-5:4,samples=200]{exp(-x^2/2)/sqrt(2*pi)};
+\path[name path=axis] (axis cs:-5,0) -- (axis cs:4,0);
+\addplot[red!40] fill between[of=f and axis,soft clip={domain=-5:-1.645}];
+\draw[orange,thick,dashed] (axis cs:-1.645,0) -- (axis cs:-1.645,0.39);
+\draw[red!70!black,thick] (axis cs:-2.063,0) -- (axis cs:-2.063,0.30);
+\node[font=\footnotesize,orange!80!black,anchor=east] at (axis cs:-1.6,0.38) {umbral: $-\mathrm{VaR}_{95}=-1{,}645$};
+\node[font=\footnotesize,red!70!black,anchor=east] at (axis cs:-2.0,0.28) {media cola: $-\mathrm{ES}_{95}=-2{,}063$};
+\node[font=\footnotesize] at (axis cs:-2.6,0.05) {5\%};
+\end{axis}
+\end{tikzpicture}
+\caption{VaR y ES al 95\% en una normal estándar: el VaR es el umbral (1,645) y el ES la media de la zona sombreada (2,063).}
+\end{figure}
+
+\subsection{El código (P3-Q0) y las preguntas}
+\begin{lstlisting}[language=Python]
+def calculate_portfolio_var(simulated_returns, weights, confidence_levels):
+    w = np.asarray(weights, dtype=float)
+    portfolio_returns = np.asarray(simulated_returns, dtype=float) @ w
+    portfolio_mean = float(np.mean(portfolio_returns))
+    portfolio_std  = float(np.std(portfolio_returns, ddof=1))   # muestral
+    VaR = {lvl: float(-np.percentile(portfolio_returns, (1 - lvl) * 100))
+           for lvl in confidence_levels}
+    return {'portfolio_returns': portfolio_returns, 'portfolio_mean': portfolio_mean,
+            'portfolio_std': portfolio_std, 'VaR': VaR}
+
+# ES al 95 %:  -r[r <= -VaR95].mean()
+# Excepciones: (r <= -VaR95).sum()       (True cuenta 1, False cuenta 0)
+\end{lstlisting}
+
+\begin{ojo}
+\texttt{np.std} divide por defecto entre $n$; la desviación muestral divide entre $n-1$ (\texttt{ddof=1}), como \texttt{pandas}. Con \texttt{np.asarray} se evita que \texttt{pandas} intente alinear por etiquetas y devuelva \texttt{NaN}.
+\end{ojo}
+
+Resultados del GCA (3\,000 simulaciones): $\mathrm{VaR}_{95}=1{,}3035$ y $\mathrm{ES}_{95}=\mathbf{1{,}697297}$ (P3-Q1). En unidades de $\sigma_p=0{,}814$, son $1{,}60\sigma$ y $2{,}08\sigma$, muy cerca de los valores normales (1,645 y 2,063).
+
+\subsection{Backtesting: contar excepciones (P3-Q2)}
+Una \textbf{excepción} es un día en que la pérdida supera el VaR. Con un VaR del 95\% se esperan $\approx5\%$ de excepciones; si hay muchas más, el modelo infravalora el riesgo. El número de excepciones en $T$ días sigue, si el modelo es correcto, una $\text{Binomial}(T,\,1-\alpha)$.
+
+\textbf{Semáforo de Basilea} (250 días, VaR al 99\%, se esperan 2,5 excepciones): de 0 a 4, \textcolor{green!50!black}{verde}; de 5 a 9, \textcolor{orange}{amarillo} (multiplicador de capital creciente); 10 o más, \textcolor{red}{rojo}.
+
+En el GCA salen \textbf{150} excepciones de 3\,000, exactamente el 5\%. No es casualidad: el VaR se calculó como el percentil 5 de \emph{esos mismos} datos (\emph{in-sample}), así que por construcción el 5\% queda por debajo. Un backtesting real es \emph{out-of-sample}: se compara el VaR estimado con datos hasta $t-1$ con la pérdida observada en $t$.
+
+\subsection{Ratio ES/VaR: la forma de la cola (P3-Q3)}
+\[
+\frac{\mathrm{ES}_\alpha}{\mathrm{VaR}_\alpha}\ \ge 1.
+\]
+Al dividir se elimina la escala de la cartera y queda una medida pura del \textbf{grosor de la cola}: un valor cercano a 1 indica que las pérdidas apenas empeoran tras el umbral; uno mayor, que la cola ``sigue corriendo''. Para la normal:
+\[
+\frac{\mathrm{ES}_{99}}{\mathrm{VaR}_{99}}=\frac{2{,}665}{2{,}326}=1{,}146,\qquad \frac{\mathrm{ES}_{95}}{\mathrm{VaR}_{95}}=\frac{2{,}063}{1{,}645}=1{,}254.
+\]
+
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+Cartera DUK/MSFT de mínima varianza & $\mathrm{VaR}_{99}$ & $\mathrm{ES}_{99}$ & ES/VaR\\
+\midrule
+Simulada (normales, GCA) & 1,9187 & 2,2273 & \textbf{1,1609}\\
+Normal teórica & -- & -- & 1,146\\
+\textbf{Datos históricos reales} 2004--2024 & 3,08\% & 4,72\% & \textbf{1,534}\\
+\bottomrule
+\end{tabular}
+\end{center}
+Con datos reales el ratio es mucho mayor (curtosis en exceso de la cartera $\approx18$): las colas son gruesas, como se vio en la Lección 2 con el S\&P 500.
+
+%=====================================================================
+\section{Crítica de validación del ejercicio}\label{sec:critica}
+
+\begin{validador}
+\textbf{1. Se simula con la matriz de correlaciones y no con la de covarianzas.} Las series simuladas tienen $\sigma\approx1$ las dos, y se pierde que MSFT es un 40\% más volátil que DUK. Para el optimizador, los dos activos son igual de arriesgados y reparte casi 50/50:
+
+\centering
+\begin{tabular}{lcc}
+\toprule
+& Pesos DUK / MSFT & Reducción frente al 50/50\\
+\midrule
+Simulación del GCA & 53,8\% / 46,2\% & 0,14\%\\
+Datos reales & 73,5\% / 26,5\% & 5,9\%\\
+\bottomrule
+\end{tabular}
+
+\raggedright
+\textbf{Solución:} aplicar Cholesky a $\Sigma$ en vez de a la matriz de correlaciones, o reescalar: $X_i\leftarrow\mu_i+\sigma_iX_i$.
+
+\medskip
+\textbf{2. Se simula con normales.} El ratio ES/VaR sale $\approx1{,}15$ cuando el real es $\approx1{,}53$: se \textbf{infravalora el riesgo de cola}. \textbf{Solución:} simular con una t de Student multivariante (bajos grados de libertad), bootstrap histórico o modelos de volatilidad condicional (GARCH).
+
+\medskip
+\textbf{3. Correlación constante.} Se usa una única correlación de 20 años, pero las correlaciones suben en las crisis, que es justo cuando más importa la diversificación.
+
+\medskip
+\textbf{4. Backtesting in-sample.} Contar excepciones sobre la misma muestra con la que se estima el VaR da el 5\% por construcción y no valida nada.
+\end{validador}
+
+%=====================================================================
+\section{Resumen}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{p{1.5cm}p{4.6cm}p{6.2cm}r}
+\toprule
+& Concepto & Fórmula / código & Respuesta\\
+\midrule
+P1-Q0 & Cholesky manual & $L_{ii}=\sqrt{A_{ii}-\sum L_{ik}^2}$; $L_{ij}=(A_{ij}-\sum L_{ik}L_{jk})/L_{jj}$ & \checkmark\\
+P1-Q1 & Correlación simulada ($n=1000$) & \texttt{samples.corr().iloc[0, 1]} & 0,3222\\
+P1-Q2 & Error MC ($n=3000$) & $|\rho_{\text{hist}}-\rho_{\text{sim}}|$ & 0,011925\\
+P1-Q3 & Primer $n$ con error $<0{,}01$ & bucle con semilla dentro & 5000\\
+P2-Q0 & Pesos de mínima varianza & $\Sigma^{-1}\mathbf 1/(\mathbf 1^T\Sigma^{-1}\mathbf 1)$ & \checkmark\\
+P2-Q1 & Reducción frente al 50/50 & $(\sigma_{50}-\sigma^{*})/\sigma_{50}\times100$ & 0,144262\\
+P2-Q2 & Número efectivo de activos & $1/\sum w_i^2$ & 1,9888\\
+P2-Q3 & Contribución marginal al riesgo & $(\Sigma w)_0/\sigma_p$ & 0,814001\\
+P3-Q0 & VaR & $-Q_{1-\alpha}(R_p)$ & \checkmark\\
+P3-Q1 & ES 95\% & $-\operatorname{media}(r\le-\mathrm{VaR}_{95})$ & 1,697297\\
+P3-Q2 & Excepciones & $\#\{r\le-\mathrm{VaR}_{95}\}$ & 150\\
+P3-Q3 & Ratio ES/VaR al 99\% & $\mathrm{ES}_{99}/\mathrm{VaR}_{99}$ & 1,1609\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{clave}
+\begin{enumerate}[leftmargin=*,nosep]
+\item \textbf{Cholesky:} $A=LL^T$; con $X=LZ$ se convierte ruido independiente en ruido correlacionado. Las fórmulas salen de despejar $A_{ij}=\sum_kL_{ik}L_{jk}$ casilla a casilla.
+\item \textbf{Monte Carlo:} el error baja como $1/\sqrt n$.
+\item \textbf{Varianza de una cartera:} $\sigma_p^2=w^T\Sigma w$. Diversificar reduce el riesgo si $\rho<1$.
+\item \textbf{Mínima varianza:} $w^{*}=\Sigma^{-1}\mathbf 1/(\mathbf 1^T\Sigma^{-1}\mathbf 1)$; en el óptimo todas las MCR son iguales a $\sigma_p$.
+\item \textbf{VaR} = percentil (umbral); \textbf{ES} = media de la cola; ES $\ge$ VaR; FRTB usa ES al 97,5\%.
+\item \textbf{ES/VaR} mide el grosor de la cola: $\approx1{,}15$ en una normal al 99\%, mayor con datos reales.
+\end{enumerate}
+\end{clave}
+
+\end{document}

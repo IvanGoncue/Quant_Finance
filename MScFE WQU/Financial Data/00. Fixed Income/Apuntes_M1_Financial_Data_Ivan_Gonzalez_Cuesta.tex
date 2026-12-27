@@ -1,0 +1,596 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[most]{tcolorbox}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{arrows.meta,calc}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+\definecolor{navy}{HTML}{0B2545}
+\definecolor{gold}{HTML}{C9A227}
+\definecolor{soft}{HTML}{EEF2F7}
+\hypersetup{colorlinks=true,linkcolor=navy,urlcolor=navy}
+\renewcommand{\contentsname}{Índice}
+\renewcommand{\tablename}{Tabla}
+\renewcommand{\figurename}{Figura}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small MScFE 600 -- Financial Data -- Módulo 1}
+\rhead{\small Iván González Cuesta}
+\cfoot{\thepage}
+\lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{soft},frame=single,rulecolor=\color{navy!40},columns=fullflexible,keepspaces=true,showstringspaces=false}
+\newtcolorbox{clave}{colback=gold!10,colframe=gold!80!black,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt,fonttitle=\bfseries,title=Idea clave}
+\newtcolorbox{ojo}{colback=red!4,colframe=red!60!black,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt,fonttitle=\bfseries,title=Ojo}
+
+\title{\textcolor{navy}{\textbf{Apuntes -- Módulo 1: Fixed Income Data}}\\[4pt]
+\large MScFE 600: Financial Data\\[2pt]
+\normalsize WorldQuant University -- Master of Science in Financial Engineering}
+\author{Iván González Cuesta}
+\date{Diciembre de 2026}
+
+\begin{document}
+\sloppy
+\maketitle
+\thispagestyle{empty}
+\begin{abstract}
+\noindent Apuntes del Módulo 1 de Financial Data: buenas prácticas con datos financieros (Lección 1), datos públicos y la curva de tipos (Lección 2), ajuste de la curva con Nelson-Siegel y splines (Lección 3, con la lectura obligatoria sobre interpolación por splines) y análisis bivariante, PCA y VaR (Lección 4).
+\end{abstract}
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{Lección 1: buenas prácticas con datos financieros}
+
+\subsection{Tipos de datos}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Estructurados}: tablas con filas = fechas y columnas = variables. Una fila es un \emph{corte transversal} (la foto de un día) y una columna, una \emph{serie temporal} (la ``película'' de un activo). En Python: \texttt{pandas.DataFrame}, o \texttt{numpy.array} si los datos son homogéneos y prima la velocidad.
+\item \textbf{No estructurados}: texto, redes sociales, imágenes, audio. En Python: diccionarios y listas.
+\item \textbf{Semiestructurados}: tienen algo de esquema, pero flexible (emails, JSON, XML).
+\item \textbf{Datos alternativos}: satélite, clima, salud, geolocalización\ldots\ cada vez más usados en finanzas.
+\end{itemize}
+
+\subsection{Fuentes de datos}
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Primarias}: donde nace el dato (bolsas, agencias de crédito).
+\item \textbf{Plataformas}: Bloomberg, Reuters, FactSet (redistribuyen).
+\item \textbf{Proveedores de datos}: Capital IQ, Refinitiv, RavenPack\ldots\ (venden el dato vía API).
+\item \textbf{Gratuitas}: FRED, Yahoo Finance, Alpha Vantage.
+\end{enumerate}
+Lo importante no es la lista, sino \textbf{cómo} dan el dato: si es completo (cotizaciones y operaciones) o solo el cierre, y si está limpio o en bruto.
+
+\subsection{Identificadores}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Ticker}: AAPL, IBM\ldots\ solo acciones y ETFs.
+\item \textbf{CUSIP}: 9 caracteres, Norteamérica (6 del emisor + 2 del tipo de valor + 1 de control).
+\item \textbf{SEDOL}: ligado a la cotización. Si el valor deja de cotizar en un mercado, cambia (caso Hertz).
+\item \textbf{ISIN}: 12 caracteres (2 del país + 9 del valor + 1 de control). Es el más universal.
+\item \textbf{Fungible} = intercambiable (acciones, bonos, oro, bitcoin). \textbf{No fungible} = único (inmuebles, arte, diamantes con número de serie). Los no fungibles son difíciles de identificar y de seguir.
+\end{itemize}
+
+\subsection{Zonas horarias}
+``El precio de cierre'' depende de dónde estés. Para correlacionar activos de mercados con cierres distintos, hay que \textbf{alinear las horas}. Si no, se cuela información del futuro y se invierte la relación causa-efecto. Los mercados 24/7 (cripto) y los OTC (CDS) no tienen un cierre único.
+
+\subsection{Complejidades}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Splits y dividendos}: usar el precio \textbf{ajustado} (\emph{Adjusted Close}).
+\item \textbf{Sesgo de supervivencia}: estudiar solo las empresas que siguen vivas hace que los resultados parezcan mejores de lo que fueron.
+\item \textbf{Bonos que vencen}: se usan \textbf{series genéricas}. El ``10 años genérico'' va cambiando al bono más reciente (\emph{on-the-run}). Lo mismo con los futuros.
+\end{itemize}
+
+\subsection{Calidad del dato}
+Cuatro dimensiones: \textbf{exactitud} (el dato corresponde a lo que crees), \textbf{completitud} (no faltan datos), \textbf{consistencia} (distintas fuentes coinciden) y \textbf{actualidad} (el dato está al día).
+
+\subsection{Las 5 V del big data}
+\textbf{Volumen, Variedad, Velocidad, Veracidad y Valor.}
+
+\subsection{KYD: \emph{Know Your Data}}
+Diez preguntas sobre cualquier dato. Las más útiles:
+\begin{itemize}[leftmargin=*]
+\item ¿Está \textbf{acotado}? Ojo con los valores ausentes codificados como $-99$.
+\item ¿Es \textbf{observable} o depende de un modelo? Las PD o la volatilidad implícita no se observan: las da un modelo.
+\item ¿Es de \textbf{operación} o de \textbf{cotización} (bid/ask)? Si el diferencial es amplio, el punto medio engaña.
+\item ¿Es \textbf{categórico ordenado} (ratings) o no (sectores)?
+\item ¿La \textbf{frecuencia} es la adecuada para mi decisión?
+\item ¿Lo \textbf{limpió} el proveedor? Nunca darlo por hecho: contrastar con varias fuentes.
+\end{itemize}
+
+%=====================================================================
+\section{Lección 2: datos públicos y la curva de tipos}
+
+\subsection{Noticias y mercados}
+\begin{itemize}[leftmargin=*]
+\item Solo mueven los precios las noticias \textbf{inesperadas}. Lo esperado ya está descontado (eficiencia).
+\item La \textbf{Fed} publica decisiones 8 veces al año, y las actas otras 8 veces (datos cualitativos).
+\item Las relaciones son \textbf{multidireccionales}: los tipos afectan a la inversión y la inversión a los tipos.
+\end{itemize}
+
+\subsection{Datos públicos y FRED}
+Los datos públicos de EE.\,UU.\ son abiertos por defecto desde 2009 (antes, desde 1966, solo se daban si se pedían, con la FOIA). \textbf{FRED} (Fed de St. Louis) ofrece miles de series gratuitas, accesibles por API. En Python: \texttt{fredapi} con una clave personal.
+
+\subsection{La curva CMT (Constant Maturity Treasury)}
+\begin{itemize}[leftmargin=*]
+\item Una ``foto'' de los tipos del Tesoro por plazo en una fecha. Se calcula con rendimientos \textbf{bid} al cierre.
+\item Códigos FRED: \texttt{DGS1MO, DGS3MO, DGS6MO, DGS1, DGS2, DGS3, DGS5, DGS7, DGS10, DGS20, DGS30}.
+\item Los datos vienen en \textbf{\%} ($1{,}52 = 1{,}52\% = 0{,}0152$). Precisión: 1 punto básico (pb) $= 0{,}01\%$.
+\item \textbf{Huecos}: los plazos cortos no existen antes de 2001; el 20 años no se emitió entre 1986 y 1993; el 30 años se suspendió entre 2002 y 2006; además, festivos.
+\item \textbf{Correlaciones}: los plazos cercanos tienen una correlación casi de 1; los lejanos, menos.
+\end{itemize}
+
+\subsection{La forma de la curva: tres factores}
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Nivel}: desplazamiento paralelo de toda la curva (inflación, política monetaria). Ejemplo: el \textbf{crash de bonos de 1994}, cuando la Fed subió del 3\% al 5{,}5\% y toda la curva subió.
+\item \textbf{Pendiente}: tipo largo menos tipo corto (normalmente 10A $-$ 2A, o 30A $-$ 3M). Puede ser \textbf{normal} (positiva), \textbf{plana} o \textbf{invertida} (negativa, señal de recesión).
+\item \textbf{Curvatura}: los plazos medios frente a los extremos.
+\end{enumerate}
+Nivel y pendiente explican en torno al \textbf{90\%} de los movimientos de la curva.
+
+\subsection{Dinámicas de la pendiente}
+\begin{center}
+\small
+\begin{tabular}{>{\bfseries}l l l}
+\toprule
+ & Qué pasa & Cuándo \\
+\midrule
+Bull steepening & El corto \textbf{baja} más que el largo & La Fed baja tipos \\
+Bear steepening & El largo \textbf{sube} más que el corto & Más inflación esperada o prima de plazo \\
+Bull flattening & El largo \textbf{baja} más que el corto & Huida a bonos largos, se espera desaceleración \\
+Bear flattening & El corto \textbf{sube} más que el largo & La Fed sube tipos (2004--2006) \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{clave}
+\emph{Bull} = los tipos bajan (el precio de los bonos sube); \emph{bear} = los tipos suben. \emph{Steepening} / \emph{flattening} indica si la curva se empina o se aplana.
+\end{clave}
+
+%=====================================================================
+\section{Lección 3: ajuste de la curva de tipos}
+
+\subsection{Tipo libre de riesgo}
+Los bonos del Tesoro de EE.\,UU.\ se usan como \textbf{tipo libre de riesgo}. El \textbf{diferencial de crédito} (\emph{credit spread}) es la rentabilidad del bono corporativo menos la del bono del Tesoro al mismo plazo: el \textbf{exceso de rentabilidad} por asumir riesgo de crédito.
+
+\subsection{Volatilidad por plazo}
+Los plazos \textbf{cortos} son los \textbf{más volátiles} en nivel ($\sigma > 1{,}7$ por debajo de 1 año) y la volatilidad \textbf{baja} a medida que aumenta el plazo, porque los tipos cortos siguen directamente a la política monetaria.
+
+\subsection{Curva precio-rentabilidad}
+La relación es \textbf{inversa} y \textbf{convexa}. Con la misma subida de tipos, el precio cae \textbf{menos} cuando los tipos ya están altos y \textbf{más} cuando están bajos. Por eso hay que vigilar la \textbf{convexidad} en la gestión del riesgo de tipo de interés.
+
+\subsection{Nelson-Siegel}
+\[
+y(t) = \beta_0 + \beta_1 \frac{1-e^{-\lambda t}}{\lambda t} + \beta_2 \left( \frac{1-e^{-\lambda t}}{\lambda t} - e^{-\lambda t} \right)
+\]
+\begin{center}
+\small
+\begin{tabular}{>{\bfseries}c l l}
+\toprule
+Parámetro & Qué es & Comportamiento \\
+\midrule
+$\beta_0$ & Nivel & Tipo a muy largo plazo ($t \to \infty$) \\
+$\beta_1$ & Pendiente & Solo pesa en los cortos. Tipo a muy corto plazo $= \beta_0 + \beta_1$ \\
+$\beta_2$ & Curvatura & ``Joroba'' en los plazos medios \\
+$\lambda$ & Decaimiento & Con $\lambda$ mayor, la curva converge antes y la joroba va a plazos más cortos \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}[leftmargin=*]
+\item Es un modelo de \textbf{factores}: descompone la curva en nivel, pendiente y curvatura, los mismos que salen con el PCA.
+\item \textbf{Ventaja}: pocos parámetros, interpretables y suaves. \textbf{Inconveniente}: no pasa exactamente por cada punto.
+\item En Python: \texttt{nelson\_siegel\_svensson.calibrate.calibrate\_ns\_ols(t, y, tau0=1.0)}.
+\end{itemize}
+\begin{ojo}
+$\lambda$ puede irse al límite del optimizador y dar betas absurdos (en el code activity, $\beta_0 = -39\%$ con $\lambda = 0{,}01$). Un buen ajuste no garantiza parámetros con sentido ni una extrapolación fiable.
+\end{ojo}
+
+%=====================================================================
+\section{Splines}
+
+\subsection{Por qué no usar un solo polinomio}
+Con $n+1$ puntos siempre hay un polinomio de grado $n$ que pasa por todos. Pero con grado alto \textbf{oscila} violentamente en los extremos: es el \textbf{fenómeno de Runge}. Ejemplo de la lectura, con $f(x) = 1/(1+25x^2)$: con grado 5 el error es del $\sim 206\%$ en $x = 0{,}85$, y con grado 19 del $\sim 1.300\%$.
+
+\begin{clave}
+\textbf{Solución}: usar \textbf{trozos de polinomios de grado bajo}, uno entre cada par de puntos, enlazados con suavidad. Eso es un \textbf{spline}. Los datos en $x$ tienen que estar \textbf{ordenados}; no hace falta que estén equiespaciados.
+\end{clave}
+
+\subsection{Tipos de spline}
+\begin{center}
+\small
+\begin{tabular}{>{\bfseries}l l c l l}
+\toprule
+Tipo & Por tramo & Incógnitas & Continuo en los nodos & Problema \\
+\midrule
+Lineal & Recta & $2n$ & Solo la función & ``Codos'': la pendiente salta \\
+Cuadrático & Parábola & $3n$ & Función y $f'$ & La curvatura salta \\
+Cúbico & Cúbica & $4n$ & Función, $f'$ y $f''$ & -- (el estándar) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Spline cuadrático (lo que más desarrolla la lectura)}
+Tramo $i$: $f_i(x) = a_i x^2 + b_i x + c_i$. Con $n$ tramos hay $3n$ incógnitas:
+\begin{enumerate}[leftmargin=*]
+\item Cada tramo pasa por sus 2 extremos: $2n$ ecuaciones.
+\item La 1ª derivada es continua en los nodos interiores: $2a_i x_i + b_i = 2a_{i+1}x_i + b_{i+1}$, es decir, $n-1$ ecuaciones.
+\item Falta 1: se supone que el \textbf{primer tramo es lineal} ($a_1 = 0$).
+\end{enumerate}
+Total: $2n + (n-1) + 1 = 3n$ \checkmark
+
+\textbf{Truco de los ejercicios de la lectura}: si conoces los tramos vecinos, saca el valor en el nodo con ellos y usa la continuidad de la derivada para plantear un sistema pequeño. Ejemplo: en $x = 4$, el tramo $-2x^2 + 14x - 9$ y el tramo $bx^2 + cx + d$ tienen la misma derivada, de donde $8b + c = -2$.
+
+(La lección avisa de una errata en la lectura: en la matriz grande, el vector de coeficientes va a la izquierda del igual, multiplicando a la matriz.)
+
+\subsection{Spline cúbico: planteamiento directo (Lección 3)}
+Tramo $i$: $f_i(x) = a_i x^3 + b_i x^2 + c_i x + d_i$. Con $n$ tramos hay $4n$ incógnitas:
+\begin{center}
+\small
+\begin{tabular}{l l c}
+\toprule
+Condición & Ecuación & Cuántas \\
+\midrule
+Pasa por los extremos & $f_i(x_{i-1}) = y_{i-1}$, \ $f_i(x_i) = y_i$ & $2n$ \\
+1ª derivada continua & $3a_i x^2 + 2b_i x + c_i = 3a_{i+1} x^2 + 2b_{i+1} x + c_{i+1}$ & $n-1$ \\
+2ª derivada continua & $6a_i x + 2b_i = 6a_{i+1} x + 2b_{i+1}$ & $n-1$ \\
+Contorno (natural) & $f'' = 0$ en los dos extremos & 2 \\
+\midrule
+\textbf{Total} & & $\mathbf{4n}$ \checkmark \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Ejemplo de la Lección 3 (curva del 10-01-2020)}
+\textbf{Datos}: 2A $\to$ 1{,}56\%; 5A $\to$ 1{,}63\%; 10A $\to$ 1{,}83\%; 30A $\to$ 2{,}28\%. Son 4 puntos, así que hay \textbf{3 tramos}, \textbf{12 incógnitas} y 12 ecuaciones.
+
+\textbf{Paso 1 -- Pasar por los puntos} (6 ecuaciones):
+\begin{align*}
+8a_1 + 4b_1 + 2c_1 + d_1 &= 1{,}56 & 125a_1 + 25b_1 + 5c_1 + d_1 &= 1{,}63\\
+125a_2 + 25b_2 + 5c_2 + d_2 &= 1{,}63 & 1000a_2 + 100b_2 + 10c_2 + d_2 &= 1{,}83\\
+1000a_3 + 100b_3 + 10c_3 + d_3 &= 1{,}83 & 27000a_3 + 900b_3 + 30c_3 + d_3 &= 2{,}28
+\end{align*}
+
+\textbf{Paso 2 -- 1ª derivada continua} (2 ecuaciones):
+\begin{align*}
+x=5:&\quad 75a_1 + 10b_1 + c_1 = 75a_2 + 10b_2 + c_2\\
+x=10:&\quad 300a_2 + 20b_2 + c_2 = 300a_3 + 20b_3 + c_3
+\end{align*}
+
+\textbf{Paso 3 -- 2ª derivada continua} (2 ecuaciones):
+\begin{align*}
+x=5:&\quad 30a_1 + 2b_1 = 30a_2 + 2b_2\\
+x=10:&\quad 60a_2 + 2b_2 = 60a_3 + 2b_3
+\end{align*}
+
+\textbf{Paso 4 -- Natural en los extremos} (2 ecuaciones):
+\[
+x=2:\ 12a_1 + 2b_1 = 0 \qquad\qquad x=30:\ 180a_3 + 2b_3 = 0
+\]
+
+\textbf{Paso 5 -- Resolver.} En forma matricial, $A\,\mathbf{c} = \mathbf{y}$, así que $\mathbf{c} = A^{-1}\mathbf{y}$. En Python, \texttt{np.linalg.solve(A, y)}, que es más estable que calcular la inversa.
+
+\textbf{Resultado}:
+\begin{center}
+\small
+\begin{tabular}{l r r r r}
+\toprule
+Tramo & $a$ & $b$ & $c$ & $d$ \\
+\midrule
+$[2, 5]$ & 0{,}000396 & $-0{,}002376$ & 0{,}024522 & 1{,}517294 \\
+$[5, 10]$ & $-0{,}000331$ & 0{,}008535 & $-0{,}030038$ & 1{,}608226 \\
+$[10, 30]$ & 0{,}000023 & $-0{,}002110$ & 0{,}076414 & 1{,}253387 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Paso 6 -- Usar la curva.}
+\begin{center}
+\small
+\begin{tabular}{l c c}
+\toprule
+Plazo & Spline cúbico & Interpolación lineal \\
+\midrule
+3 años & 1{,}580\% & 1{,}583\% \\
+7 años & 1{,}703\% & 1{,}710\% \\
+20 años & \textbf{2{,}125\%} & \textbf{2{,}055\%} \\
+\bottomrule
+\end{tabular}
+\end{center}
+En el tramo de 10 a 30 años la diferencia es de \textbf{7 pb}: el spline curva y la recta no. Para valorar un bono a 20 años, eso es dinero.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=12cm,height=6.5cm,xlabel={Plazo (años)},ylabel={Rentabilidad (\%)},xmin=0,xmax=32,ymin=1.45,ymax=2.4,grid=major,grid style={gray!20},legend pos=south east,legend style={font=\small},y tick label style={/pgf/number format/fixed,/pgf/number format/precision=2}]
+\addplot[navy,very thick,domain=2:5,samples=40] {0.000396*x^3-0.002376*x^2+0.024522*x+1.517294};
+\addlegendentry{Spline cúbico natural}
+\addplot[navy,very thick,domain=5:10,samples=40,forget plot] {-0.000331*x^3+0.008535*x^2-0.030038*x+1.608226};
+\addplot[navy,very thick,domain=10:30,samples=80,forget plot] {0.000023*x^3-0.002110*x^2+0.076414*x+1.253387};
+\addplot[gold!80!black,thick,dashed] coordinates {(2,1.56) (5,1.63) (10,1.83) (30,2.28)};
+\addlegendentry{Interpolación lineal}
+\addplot[only marks,mark=*,mark size=2.5pt,red!70!black] coordinates {(2,1.56) (5,1.63) (10,1.83) (30,2.28)};
+\addlegendentry{Datos observados}
+\end{axis}
+\end{tikzpicture}
+\caption{Curva del 10-01-2020: spline cúbico natural frente a interpolación lineal.}
+\end{figure}
+
+\subsection{Cómo se hace en la práctica: método de los momentos}
+Plantear un sistema de $4n \times 4n$ no es eficiente. Se usan como incógnitas las \textbf{segundas derivadas en los nodos}, $M_i = S''(x_i)$, y queda un sistema \textbf{tridiagonal} de solo $n-1$ ecuaciones, que se resuelve en tiempo lineal:
+\[
+h_{i-1}M_{i-1} + 2(h_{i-1}+h_i)M_i + h_i M_{i+1} = 6\left[\frac{y_{i+1}-y_i}{h_i} - \frac{y_i - y_{i-1}}{h_{i-1}}\right], \qquad h_i = x_{i+1} - x_i
+\]
+Es lo que hace \texttt{scipy}:
+\begin{lstlisting}[language=Python]
+from scipy.interpolate import CubicSpline
+cs = CubicSpline([2, 5, 10, 30], [1.56, 1.63, 1.83, 2.28], bc_type='natural')
+cs(20)        # 2.1253 -> coincide con el sistema 12x12
+cs(20, 1)     # 1a derivada (para los tipos forward)
+\end{lstlisting}
+
+\subsection{Condiciones de contorno}
+\begin{center}
+\small
+\begin{tabular}{>{\bfseries}l l}
+\toprule
+Tipo & Condición \\
+\midrule
+Natural & $S'' = 0$ en los extremos (la de la lección) \\
+Sujeta (\emph{clamped}) & Se fija la pendiente $S'$ en los extremos \\
+Not-a-knot & $S'''$ continua en el 2º y el penúltimo nodo (por defecto en \texttt{scipy}) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Uso en finanzas}
+\begin{itemize}[leftmargin=*]
+\item Construir la curva de tipos y obtener el tipo de \textbf{cualquier plazo}. De ahí salen los \textbf{factores de descuento} para valorar cualquier flujo: $\text{VP} = \sum \text{flujo} \times \text{factor de descuento}$.
+\item \textbf{Forward} instantáneo: $f(t) = r(t) + t\,r'(t)$. \textbf{Necesita la derivada}: con el spline cúbico es continua; con la interpolación lineal va a saltos.
+\item \textbf{Riesgos}: puede \textbf{oscilar} con datos ruidosos (forwards raros); es \textbf{no local} (mover un punto cambia toda la curva); y depende de qué se interpole (tipos, factores de descuento o logaritmo de los factores).
+\end{itemize}
+
+\subsection{Spline frente a Nelson-Siegel}
+\begin{center}
+\small
+\begin{tabular}{l c c}
+\toprule
+ & Spline cúbico & Nelson-Siegel \\
+\midrule
+Pasa por todos los puntos & Sí & No \\
+Parámetros & Muchos (4 por tramo) & 4 \\
+Interpretación económica & No & Sí (nivel, pendiente, curvatura) \\
+Estabilidad / extrapolación & Mala & Buena \\
+Uso típico & Valorar con precisión (trading) & Análisis macro, bancos centrales \\
+\bottomrule
+\end{tabular}
+\end{center}
+\textbf{Pregunta tipo del test de la lectura}: un robot debe pasar por 6 puntos con un camino corto y suave $\Rightarrow$ \textbf{spline}. El polinomio de grado 5 da un camino largo (oscila); el lineal es corto pero no suave; la regresión no pasa por los puntos.
+
+%=====================================================================
+\section{Lección 4: análisis bivariante, PCA y VaR}
+
+\subsection{Covarianza}
+Mide si dos variables se mueven \textbf{juntas}. Para cada día se mira si las dos están \textbf{a la vez} por encima (o por debajo) de su media: si es así, el producto es positivo y suma; si una está por encima y la otra por debajo, el producto es negativo y resta.
+\[
+\text{Cov}(X,Y) = E\big[(X - E[X])(Y - E[Y])\big] \qquad\text{(muestral: } \textstyle\sum (x_i - \bar x)(y_i - \bar y)/(n-1)\text{)}
+\]
+Positiva: se mueven juntas. Negativa: en sentido contrario. Cero: sin relación \textbf{lineal}.
+
+\textbf{Ejemplo}: tipo a 2 años ($X$) y a 10 años ($Y$) durante 3 días.
+\begin{center}
+\small
+\begin{tabular}{c c c r r r}
+\toprule
+Día & $X$ & $Y$ & $X - \bar x$ & $Y - \bar y$ & Producto \\
+\midrule
+1 & 1 & 2 & $-1$ & $-1{,}667$ & 1{,}667 \\
+2 & 2 & 4 & 0 & 0{,}333 & 0 \\
+3 & 3 & 5 & 1 & 1{,}333 & 1{,}333 \\
+\midrule
+ & $\bar x = 2$ & $\bar y = 3{,}667$ & & & $\Sigma = 3$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\[
+\text{Cov} = \frac{3}{3-1} = 1{,}5 \qquad \text{Var}(X) = \frac{1+0+1}{2} = 1 \qquad \text{Var}(Y) = \frac{2{,}778+0{,}111+1{,}778}{2} = 2{,}333
+\]
+\begin{ojo}
+El valor de la covarianza \textbf{depende de las unidades}. Si los tipos estuvieran en pb en vez de en \%, la covarianza se multiplicaría por 10.000. No se puede decir si 1{,}5 es mucho o poco.
+\end{ojo}
+
+\subsection{Correlación}
+Es la covarianza ``sin unidades'':
+\[
+\text{Corr}(X,Y) = \frac{\text{Cov}(X,Y)}{\sqrt{\text{Var}(X)\,\text{Var}(Y)}} = \frac{\text{Cov}(X,Y)}{\sigma_X\,\sigma_Y}
+\]
+En el ejemplo: $1{,}5 / (\sqrt{1}\cdot\sqrt{2{,}333}) = 1{,}5/1{,}528 = \mathbf{0{,}98}$, casi perfectamente correlacionados.
+\begin{center}
+\small
+\begin{tabular}{c l}
+\toprule
+Valor & Significado \\
+\midrule
+$+1$ & Se mueven exactamente igual (en línea recta) \\
+$0$ & Sin relación \textbf{lineal} (puede haber relación no lineal, como $Y = X^2$) \\
+$-1$ & Exactamente opuestos \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Matriz de covarianzas y de correlaciones}
+Con varias variables (los 11 plazos), todas las parejas se recogen en una matriz. Ejemplo ilustrativo:
+\begin{center}
+\begin{tabular}{l c c c}
+\toprule
+ & 2A & 5A & 10A \\
+\midrule
+2A & 1 & 0{,}95 & 0{,}85 \\
+5A & 0{,}95 & 1 & 0{,}96 \\
+10A & 0{,}85 & 0{,}96 & 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}[leftmargin=*]
+\item La \textbf{diagonal} vale 1 (cada variable consigo misma) y la matriz es \textbf{simétrica}.
+\item En los bonos del Tesoro, a \textbf{plazos más cercanos}, \textbf{correlación más alta}, y todas son positivas.
+\item En pandas: \texttt{df.cov()} y \texttt{df.corr()}. Para verlas: \texttt{sns.heatmap}.
+\end{itemize}
+\begin{clave}
+La matriz de covarianzas de los datos \textbf{estandarizados} es igual a la matriz de \textbf{correlaciones} de los datos originales.
+\end{clave}
+
+\subsection{Autovalores y autovectores}
+Una matriz $A$ ``transforma'' vectores: al multiplicar $A\mathbf{x}$, el vector cambia de dirección y de tamaño. Pero hay vectores especiales a los que $A$ \textbf{no les cambia la dirección}, solo los estira, los encoge o les da la vuelta:
+\[
+A\,\mathbf{x} = \lambda\,\mathbf{x}
+\]
+donde $\mathbf{x}$ es el \textbf{autovector} (una dirección especial) y $\lambda$ el \textbf{autovalor} (cuánto se estira en esa dirección).
+\begin{center}
+\small
+\begin{tabular}{c l}
+\toprule
+$\lambda$ & Qué le pasa al autovector \\
+\midrule
+$\lambda > 1$ & Se estira \\
+$0 < \lambda < 1$ & Se encoge \\
+$\lambda = 1$ & No cambia \\
+$\lambda < 0$ & Se da la vuelta (dirección opuesta) \\
+$\lambda = 0$ & Se colapsa en un punto \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Cómo se calculan (matriz $2\times2$)}:
+\begin{enumerate}[leftmargin=*]
+\item Plantear la ecuación característica $\det(A - \lambda I) = 0$.
+\item Resolverla: sus raíces son los \textbf{autovalores}.
+\item Para cada $\lambda$, resolver $(A - \lambda I)\mathbf{x} = 0$: la solución es el \textbf{autovector}.
+\end{enumerate}
+
+\textbf{Ejemplo}: matriz de correlación de dos tipos con $\rho = 0{,}9$.
+\[
+A = \begin{pmatrix} 1 & 0{,}9 \\ 0{,}9 & 1 \end{pmatrix}
+\qquad
+\det(A - \lambda I) = (1-\lambda)^2 - 0{,}9^2 = 0 \;\Rightarrow\; 1 - \lambda = \pm 0{,}9
+\]
+\begin{itemize}[leftmargin=*]
+\item $\lambda_1 = 1{,}9$, con autovector $\mathbf{x}_1 = (1, 1)/\sqrt{2}$: los dos tipos se mueven \textbf{igual}, es decir, el \textbf{nivel}.
+\item $\lambda_2 = 0{,}1$, con autovector $\mathbf{x}_2 = (1, -1)/\sqrt{2}$: uno sube y el otro baja, es decir, la \textbf{pendiente}.
+\item Suma de autovalores $= 1{,}9 + 0{,}1 = 2$ (el número de variables, porque están estandarizadas). PC1 explica $1{,}9/2 = 95\%$ y PC2, $0{,}1/2 = 5\%$.
+\end{itemize}
+\begin{clave}
+Si dos tipos tienen una correlación de 0{,}9, el 95\% de sus movimientos son ``los dos a la vez'' (nivel). Cuanto \textbf{más alta} es la correlación, \textbf{más se concentra} la varianza en el PC1. Por eso el PCA \textbf{explota la correlación}.
+\end{clave}
+
+\subsubsection*{El gráfico de la lección: el círculo se convierte en una elipse}
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[scale=0.85,>={Stealth[length=3mm]}]
+\begin{scope}
+\draw[gray!50,->] (-2.2,0)--(2.2,0) node[right,black]{$x$};
+\draw[gray!50,->] (0,-2.2)--(0,2.2) node[above,black]{$y$};
+\draw[navy,thick] (0,0) circle (1);
+\draw[->,very thick,violet] (0,0)--(0.7071,0.7071) node[above right]{$\mathbf{v}_1$};
+\draw[->,very thick,teal] (0,0)--(0.7071,-0.7071) node[below right]{$\mathbf{v}_2$};
+\node at (0,-2.7){\small Antes: vectores de longitud 1};
+\end{scope}
+\draw[->,thick] (2.8,0)--(4.2,0) node[midway,above]{$A$};
+\begin{scope}[xshift=8cm]
+\draw[gray!50,->] (-3,0)--(3,0) node[right,black]{$x$};
+\draw[gray!50,->] (0,-3)--(0,3) node[above,black]{$y$};
+\draw[navy,thick,rotate=45] (0,0) ellipse (3 and 1);
+\draw[->,very thick,orange] (0,0)--(2.1213,2.1213) node[above right]{$\lambda_1\mathbf{v}_1 = 3\,\mathbf{v}_1$};
+\draw[->,very thick,teal] (0,0)--(0.7071,-0.7071) node[below right]{$\lambda_2\mathbf{v}_2 = 1\cdot\mathbf{v}_2$};
+\node at (0,-3.5){\small Después: el círculo es una elipse};
+\end{scope}
+\end{tikzpicture}
+\caption{Con $A = \left(\begin{smallmatrix}2&1\\1&2\end{smallmatrix}\right)$ (autovalores 3 y 1), el círculo unidad se transforma en una elipse cuyos ejes son los autovectores.}
+\end{figure}
+\begin{enumerate}[leftmargin=*]
+\item El \textbf{círculo} son todos los vectores de longitud 1, en todas las direcciones.
+\item Al aplicar $A$, el círculo se convierte en una \textbf{elipse}: casi todos los vectores giran y cambian de tamaño.
+\item Los \textbf{autovectores} son las direcciones que \textbf{no giran}: coinciden con los \textbf{ejes de la elipse}.
+\item El \textbf{autovalor} dice \textbf{cuánto se ha estirado} cada eje: el eje largo tiene el autovalor grande y el corto, el pequeño.
+\end{enumerate}
+
+\subsubsection*{Conexión con el PCA}
+Si se dibujan los datos de dos tipos correlacionados (2A en el eje $x$, 10A en el eje $y$), la nube de puntos tiene \textbf{forma de elipse alargada en diagonal}.
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[>={Stealth[length=3mm]}]
+\begin{axis}[width=8.5cm,height=8.5cm,xmin=-3.2,xmax=3.2,ymin=-3.2,ymax=3.2,axis lines=middle,xlabel={2A (estand.)},ylabel={10A (estand.)},xlabel style={at={(ticklabel* cs:1)},anchor=north east,font=\small},ylabel style={at={(ticklabel* cs:1)},anchor=south east,font=\small},ticks=none,clip=false]
+\addplot[only marks,mark=*,mark size=1.3pt,navy!60] coordinates {(-1.42,-2.56) (-0.28,-0.53) (0.49,0.39) (2.02,1.92) (0.10,1.59) (-0.14,-0.30) (0.42,0.12) (1.12,0.94) (-0.42,-0.52) (-0.89,-0.98) (-0.37,0.32) (-0.42,-0.64) (0.06,0.30) (-1.83,-1.95) (0.01,0.46) (0.93,0.80) (-0.99,-0.73) (-0.24,0.06) (2.53,2.98) (1.31,0.56) (-0.43,-0.11) (0.67,0.19) (-0.01,-0.04) (-1.54,-1.20) (-0.44,0.06) (0.41,-0.01) (-0.70,-0.44) (0.38,0.03) (0.33,-0.78) (-0.78,-0.56) (1.58,1.61) (0.77,1.11) (2.19,1.78) (-0.95,-0.43) (2.21,1.99) (-0.18,-0.46) (-1.28,-1.82) (-0.11,-0.58) (-1.37,-1.38) (0.75,-0.02) (-1.81,-1.47) (-0.99,-0.48) (-0.20,-0.48) (0.96,0.60) (-1.01,-1.66) (0.65,0.51) (-0.35,-0.09) (1.60,0.83) (-0.27,0.28) (-0.79,-0.69) (0.24,0.37) (0.05,0.42) (0.74,0.80) (-0.01,0.23) (-0.79,0.35) (-1.80,-1.13) (2.06,1.91) (0.47,0.71) (1.96,2.48) (-0.75,-1.33) (1.13,0.77) (-0.19,0.10) (-1.95,-2.04) (-0.78,-0.71) (-1.88,-1.55) (-1.09,-1.57) (0.37,0.01) (-1.61,-1.32) (0.40,0.20) (-0.32,-0.63) (0.80,1.01) (-2.35,-2.46) (0.80,0.28) (1.18,1.42) (-0.83,-0.83) (-0.35,-0.30) (0.21,-0.48) (0.42,0.47) (0.87,0.66) (0.87,0.72) (-0.74,-0.92) (-0.03,0.33) (-1.01,-0.25) (1.85,2.23) (0.44,0.50) (-1.06,-0.57) (-1.05,-0.98) (-1.51,-1.63) (-0.04,0.32) (0.05,1.02) (-1.48,-0.51) (0.11,-0.06) (-0.33,0.00) (0.49,0.66) (-0.34,0.38) (0.41,0.88) (0.84,0.41) (0.96,0.43) (-0.37,0.09) (-0.30,-0.02) (-1.65,-1.53) (-0.13,-0.25) (1.40,1.74) (1.57,1.86) (-0.24,0.27) (0.25,-0.12) (-0.22,-0.47) (0.17,0.19) (0.17,0.09) (0.85,0.77) (2.12,2.05) (0.92,1.42) (-0.80,-1.67) (-0.11,-0.17) (0.90,1.14) (0.85,0.05) (0.29,0.23) (0.17,-0.38) (-0.76,-0.44) (1.26,0.97)};
+\draw[->,very thick,orange] (axis cs:0,0)--(axis cs:2.6,2.6) node[right,font=\small,fill=white,inner sep=1.5pt,xshift=2pt]{PC1: nivel ($\lambda_1$ grande)};
+\draw[->,very thick,teal] (axis cs:0,0)--(axis cs:0.8,-0.8) node[right,font=\small,fill=white,inner sep=1.5pt,xshift=2pt,yshift=-4pt]{PC2: pendiente ($\lambda_2$ pequeño)};
+\end{axis}
+\end{tikzpicture}
+\caption{Nube de puntos de dos tipos con correlación 0{,}9 y sus componentes principales.}
+\end{figure}
+\begin{itemize}[leftmargin=*]
+\item \textbf{PC1} es el \textbf{eje largo} de la nube: el autovector del mayor autovalor, la dirección de máxima varianza (los dos tipos suben y bajan juntos).
+\item \textbf{PC2} es el \textbf{eje corto}, perpendicular al PC1: la varianza que queda (uno sube y el otro baja).
+\item El \textbf{autovalor} es la \textbf{varianza de los datos a lo largo de ese eje}. Cuanto más \textbf{alargada} es la elipse (más correlación), mayor es $\lambda_1$ frente a $\lambda_2$.
+\end{itemize}
+\begin{clave}
+El PCA \textbf{gira los ejes} para que coincidan con los de la elipse de los datos, y los autovalores dicen cuánta varianza hay en cada uno.
+\end{clave}
+
+\subsection{PCA paso a paso}
+\textbf{Objetivo}: reducir dimensiones, encontrando pocos factores que expliquen casi toda la variación.
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Estandarizar}: $Z = (X - \mu)/\sigma$, con media 0 y desviación 1, para que todas las variables tengan la misma escala.
+\item \textbf{Matriz de covarianzas} de los datos estandarizados (= matriz de correlaciones de los originales).
+\item \textbf{Autovalores y autovectores}. Los autovectores se llaman \textbf{cargas} (\emph{loadings}). En Python: \texttt{np.linalg.eig(cov)}, o mejor \texttt{eigh}, porque la matriz es simétrica.
+\item \textbf{Ordenar} de mayor a menor autovalor.
+\item \textbf{\% de varianza explicada} $= \lambda_i / \sum \lambda_j \times 100$. Con datos estandarizados, $\sum\lambda_j$ es igual al número de variables.
+\item \textbf{Componentes principales} $=$ datos estandarizados $\times$ autovectores: nuevas variables \textbf{incorreladas} entre sí.
+\end{enumerate}
+
+\textbf{Resultado con los bonos del Tesoro} (code activity, 11 plazos):
+\begin{center}
+\small
+\begin{tabular}{c r r l}
+\toprule
+PC & Autovalor & \% explicado & Interpretación \\
+\midrule
+1 & 9{,}22 & 83{,}8\% & \textbf{Nivel}: todos los plazos se mueven igual \\
+2 & 1{,}63 & 14{,}8\% & \textbf{Pendiente}: cortos contra largos \\
+3 & 0{,}12 & 1{,}1\% & \textbf{Curvatura}: medios contra extremos \\
+\bottomrule
+\end{tabular}
+\end{center}
+Con \textbf{3 componentes} se explica el $\approx 99{,}8\%$: con 3 números se describe la curva entera.
+
+\textbf{Matiz práctico}: la lección hace el PCA sobre los \textbf{niveles} de los tipos. Para gestionar riesgos se suele hacer sobre los \textbf{cambios diarios}, porque lo que importa es cómo se mueve la curva.
+
+\subsection{VaR (Value at Risk)}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Definición}: la pérdida máxima en un horizonte con un nivel de confianza. Un VaR diario al 95\% de 1 M\$ significa que el 95\% de los días se pierde menos de 1 M\$.
+\item \textbf{Usos}: límites a los traders, informes regulatorios, asignación de capital.
+\item \textbf{VaR con PCA}: simular movimientos de la curva con 2--3 factores en vez de con todos los plazos.
+\item \textbf{Pérdida de un bono}: $\Delta P \approx -D \times P \times \Delta y$, con $\Delta y$ como \textbf{cambio absoluto} (en pb), no como cambio porcentual.
+\end{itemize}
+\begin{ojo}
+El ejemplo de la lección da un VaR diario del \textbf{9\%} porque mezcla unidades (usa \texttt{pct\_change}, el cambio relativo del tipo). Con un cambio de 4{,}00\% a 4{,}08\%, el cambio absoluto es 0{,}0008 y el relativo 0{,}02: la pérdida sale unas 25 veces mayor. Corrigiendo las unidades y la reconstrucción con los factores, el VaR queda en torno al \textbf{0{,}5\%}, un orden de magnitud razonable para bonos del Tesoro.
+\end{ojo}
+
+%=====================================================================
+\section{Resumen final}
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Calidad del dato}: exactitud, completitud, consistencia y actualidad. \emph{Know Your Data}.
+\item \textbf{Curva de tipos}: nivel, pendiente y curvatura. Bull/bear y steepening/flattening.
+\item \textbf{Ajustar la curva}: Nelson-Siegel (paramétrico, interpretable) o spline cúbico (exacto, suave, con $S'$ y $S''$ continuas, sistema de $4n$ ecuaciones).
+\item \textbf{Covarianza y correlación}: la covarianza depende de las unidades; la correlación está entre $-1$ y $1$.
+\item \textbf{Autovalores}: $A\mathbf{x} = \lambda\mathbf{x}$. Los autovectores son los ejes de la elipse y los autovalores, su varianza.
+\item \textbf{PCA}: estandarizar, matriz de covarianzas, autovalores, \% explicado. El PC1 (nivel) explica más del 80\%.
+\item \textbf{VaR}: cuidado con las unidades. Los tipos se mueven en \textbf{puntos básicos}, no en \%.
+\end{enumerate}
+
+\end{document}
